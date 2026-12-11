@@ -113,9 +113,16 @@ function TemplateHeader({
       </div>
     );
   }
-  const media = { ...message, media_url: header.url };
+  const media = {
+    ...message,
+    media_url: header.url,
+    // Template messages store the body in content_text, not the document's
+    // filename; passing it to MediaDocumentBubble duplicates the whole body
+    // inside the single-line document pill.
+    content_text: header.type === "document" ? undefined : message.content_text,
+  };
   return (
-    <div className="mt-1">
+    <div className="mt-1 min-w-0 max-w-full">
       {header.type === "image" ? (
         <MediaImageBubble message={media} t={t} />
       ) : header.type === "video" ? (
@@ -247,7 +254,7 @@ function MessageContent({
       // before the fix).
       const view = templateMessageView(message, template);
       return (
-        <div>
+        <div className="min-w-0 max-w-full">
           <span
             className={cn(
               "mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium",
@@ -391,13 +398,13 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "flex flex-col",
+        "flex w-full min-w-0 flex-col",
         isAgent ? "items-end" : "items-start",
       )}
     >
       <div
         className={cn(
-          "relative rounded-2xl px-3 py-2",
+          "relative max-w-full min-w-0 rounded-2xl px-3 py-2",
           isAgent
             ? "rounded-br-md bg-primary text-primary-foreground"
             : "rounded-bl-md bg-muted text-foreground",
