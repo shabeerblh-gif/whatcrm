@@ -78,9 +78,30 @@ type MetaSendParameter =
   | { type: 'text'; text: string; parameter_name?: string }
   | { type: 'image'; image: { link?: string; id?: string } }
   | { type: 'video'; video: { link?: string; id?: string } }
-  | { type: 'document'; document: { link?: string; id?: string } }
+  | { type: 'document'; document: { link?: string; id?: string; filename?: string } }
   | { type: 'coupon_code'; coupon_code: string }
   | { type: 'payload'; payload: string };
+
+/**
+ * File name shown to the recipient for a DOCUMENT header. Without one,
+ * WhatsApp labels the file "Untitled". Built from the template name
+ * ("upyard_menu" -> "Upyard Menu.pdf"), keeping the link's extension.
+ */
+export function documentFilename(templateName: string, link?: string): string {
+  const base =
+    templateName
+      .split(/[_\-\s]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ') || 'Document';
+  let ext = 'pdf';
+  if (link) {
+    const path = link.split(/[?#]/)[0];
+    const m = /\.([A-Za-z0-9]{1,5})$/.exec(path);
+    if (m) ext = m[1].toLowerCase();
+  }
+  return `${base}.${ext}`;
+}
 
 function buildHeaderComponent(
   template: MessageTemplate,
@@ -131,7 +152,13 @@ function buildHeaderComponent(
         ? { type: 'image', image: mediaPayload }
         : headerType === 'video'
           ? { type: 'video', video: mediaPayload }
-          : { type: 'document', document: mediaPayload },
+          : {
+              type: 'document',
+              document: {
+                ...mediaPayload,
+                filename: documentFilename(template.name, link),
+              },
+            },
     ],
   };
 }
