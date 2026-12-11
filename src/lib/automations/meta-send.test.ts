@@ -122,7 +122,14 @@ describe('engineSendTemplate — header component', () => {
             parameters: [
               {
                 type: headerType,
-                [headerType]: { link: `https://cdn.example.com/header.${headerType}` },
+                [headerType]: {
+                  link: `https://cdn.example.com/header.${headerType}`,
+                  // Documents carry a readable file name so WhatsApp
+                  // doesn't label them "Untitled".
+                  ...(headerType === 'document'
+                    ? { filename: 'Order Update.pdf' }
+                    : {}),
+                },
               },
             ],
           },
