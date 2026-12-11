@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSendComponents } from './template-send-builder';
+import { buildSendComponents, documentFilename } from './template-send-builder';
 import type { MessageTemplate } from '@/types';
 
 function row(overrides: Partial<MessageTemplate> = {}): MessageTemplate {
@@ -128,7 +128,12 @@ describe('buildSendComponents — header', () => {
     );
     expect(components[0]).toEqual({
       type: 'header',
-      parameters: [{ type: 'document', document: { link: 'https://x.com/doc.pdf' } }],
+      parameters: [
+        {
+          type: 'document',
+          document: { link: 'https://x.com/doc.pdf', filename: 'Order Confirmation.pdf' },
+        },
+      ],
     });
   });
 
@@ -311,5 +316,17 @@ describe('buildSendComponents — named variables', () => {
       type: 'header',
       parameters: [{ type: 'text', parameter_name: 'first_name', text: 'Sam' }],
     });
+  });
+});
+
+describe('documentFilename', () => {
+  it('turns the template name into a readable file name', () => {
+    expect(documentFilename('upyard_menu', 'https://x.com/upyard-nye-menu.pdf')).toBe('Upyard Menu.pdf');
+  });
+  it('keeps the link extension and ignores query strings', () => {
+    expect(documentFilename('price_list', 'https://x.com/a/list.XLSX?v=2')).toBe('Price List.xlsx');
+  });
+  it('defaults to .pdf when the link has no extension', () => {
+    expect(documentFilename('upyard_menu', 'https://x.com/menu')).toBe('Upyard Menu.pdf');
   });
 });
