@@ -123,6 +123,13 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
       }
     }
 
+    // "New message received" automations act as a fallback: they stay
+    // quiet when a keyword automation answers this message, and run at
+    // most once per contact per day. See shouldSkipNewMessageFallback.
+    if (input.triggerType === 'new_message_received') {
+      if (await shouldSkipNewMessageFallback(db, input)) return
+    }
+
     const { data: automations, error } = await db
       .from('automations')
       .select('*')
@@ -138,6 +145,12 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
 
     for (const automation of automations as Automation[]) {
       if (!triggerMatches(automation, input.context)) continue
+      if (
+        input.triggerType === 'new_message_received' &&
+        (await ranRecentlyForContact(db, automation, input.contactId))
+      ) {
+        continue
+      }
       try {
         await executeAutomation(automation, input)
       } catch (err) {
@@ -147,6 +160,90 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
   } catch (err) {
     console.error('[automations] dispatch failed:', err)
   }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * A tag_presence operand may be a tag id or a tag name. Ids pass through;
+ * a name is looked up (case-insensitive, trimmed) among the account's own
+ * tags, so a name can never resolve to another tenant's tag.
+ */
+export async function resolveTagOperand(
+  db: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
+  operand: string,
+): Promise<string | null> {
+  const raw = operand.trim()
+  if (!raw) return null
+  if (UUID_RE.test(raw)) return raw
+  const { data, error } = await db
+    .from('tags')
+    .select('id, name')
+    .eq('account_id', accountId)
+  if (error || !Array.isArray(data)) return null
+  const want = raw.toLowerCase()
+  const hit = (data as { id: string; name: string }[]).find(
+    (t) => (t.name ?? '').trim().toLowerCase() === want,
+  )
+  return hit?.id ?? null
+}
+
+/** How long a "new message received" automation stays quiet for a
+ *  contact after it last ran for them. */
+export const NEW_MESSAGE_FALLBACK_QUIET_MS = 24 * 60 * 60 * 1000
+
+/**
+ * "New message received" automations are used as a catch-all ("for
+ * anything else, contact the manager"). Because the webhook dispatches
+ * new_message_received AND keyword_match for every inbound message, a
+ * catch-all used to reply on top of every keyword reply, and on every
+ * follow-up message in the same chat. This makes it a real fallback:
+ *
+ *  1. Skip when an active keyword_match automation matches this message
+ *     (that automation answers it instead).
+ *  2. Skip a new_message_received automation for a contact it already
+ *     ran for in the last 24 hours (checked per automation, below).
+ *
+ * Returns true when the whole trigger should be skipped. Lookup errors
+ * never block dispatch — they fall through to the normal behaviour.
+ */
+async function shouldSkipNewMessageFallback(
+  db: ReturnType<typeof supabaseAdmin>,
+  input: DispatchInput,
+): Promise<boolean> {
+  const text = (input.context?.message_text ?? '').toString()
+  if (!text) return false
+  const { data: keywordAutomations, error } = await db
+    .from('automations')
+    .select('*')
+    .eq('account_id', input.accountId)
+    .eq('trigger_type', 'keyword_match')
+    .eq('is_active', true)
+  if (error || !Array.isArray(keywordAutomations)) return false
+  return (keywordAutomations as Automation[]).some(
+    (a) => a.trigger_type === 'keyword_match' && triggerMatches(a, input.context),
+  )
+}
+
+/** True when this automation already ran for the contact within the
+ *  quiet window. Errors and unknown contacts never block a run. */
+async function ranRecentlyForContact(
+  db: ReturnType<typeof supabaseAdmin>,
+  automation: Automation,
+  contactId: string | null | undefined,
+): Promise<boolean> {
+  if (!contactId) return false
+  const since = new Date(Date.now() - NEW_MESSAGE_FALLBACK_QUIET_MS).toISOString()
+  const { data, error } = await db
+    .from('automation_logs')
+    .select('id')
+    .eq('automation_id', automation.id)
+    .eq('contact_id', contactId)
+    .gte('created_at', since)
+    .limit(1)
+  if (error) return false
+  return Array.isArray(data) && data.length > 0
 }
 
 /**
@@ -1128,6 +1225,11 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
   switch (cfg.subject) {
     case 'tag_presence': {
       if (!args.contactId || !cfg.operand) return false
+      // The builder's operand is a free-text box, so people type the tag's
+      // NAME ("Offer sent") rather than its id. Accept either: a non-UUID
+      // operand is resolved to the account's tag of that name.
+      const tagId = await resolveTagOperand(db, args.automation.account_id, cfg.operand)
+      if (!tagId) return false
       // contact_tags has no account_id column (its RLS keys off the parent
       // contact), so tenant scoping here relies on the contact-ownership
       // guard in runAutomationsForTrigger.
@@ -1135,7 +1237,7 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
         .from('contact_tags')
         .select('id', { count: 'exact', head: true })
         .eq('contact_id', args.contactId)
-        .eq('tag_id', cfg.operand)
+        .eq('tag_id', tagId)
       return (count ?? 0) > 0
     }
     case 'contact_field': {
