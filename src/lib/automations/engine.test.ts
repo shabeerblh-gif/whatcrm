@@ -19,6 +19,10 @@ const h = vi.hoisted(() => ({
     pending: [] as Record<string, unknown>[],
     pendingUpdateError: null as { message: string } | null,
     pendingInsertError: null as { message: string } | null,
+    /** automation_logs rows a list read (no .single()) can see. */
+    recentLogs: [] as Record<string, unknown>[],
+    /** tags rows for the tag-name lookup. */
+    tags: [] as Record<string, unknown>[],
   },
 }));
 
@@ -99,6 +103,16 @@ vi.mock("./admin-client", () => {
       // The dispatch list query (no id filter) keeps returning every row,
       // as it always has; a by-id lookup (resume) gets the matching row.
       const byId = ops.filters.some(([, k]) => k === "id");
+      // The fallback guard looks up keyword automations specifically.
+      const wantsKeyword = ops.filters.some(
+        ([, k, v]) => k === "trigger_type" && v === "keyword_match",
+      );
+      if (wantsKeyword) {
+        return {
+          data: state.automations.filter((r) => r.trigger_type === "keyword_match"),
+          error: null,
+        };
+      }
       if (!byId) return { data: state.automations, error: null };
       return { data: one(state.automations.filter((r) => matches(r, ops.filters))), error: null };
     }
@@ -111,7 +125,13 @@ vi.mock("./admin-client", () => {
         state.logUpdates.push(ops.payload as Record<string, unknown>);
         return { data: null, error: null };
       }
+      if (!ops.single) {
+        return { data: state.recentLogs.filter((r) => matches(r, ops.filters)), error: null };
+      }
       return { data: { steps_executed: [], status: "success" }, error: null };
+    }
+    if (table === "tags") {
+      return { data: state.tags.filter((r) => matches(r, ops.filters)), error: null };
     }
     if (table === "automation_steps") {
       const rows = state.steps
@@ -176,10 +196,12 @@ import {
   requeueStalledExecutions,
   resumeAwaitingReply,
   resumePendingExecution,
+  resolveTagOperand,
   runAutomationsForTrigger,
   triggerMatches,
 } from "./engine";
 import { engineSendInteractive, engineSendText } from "./meta-send";
+import { supabaseAdmin } from "./admin-client";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
 const ACCOUNT = "acct-1";
@@ -198,6 +220,8 @@ beforeEach(() => {
   h.state.pending = [];
   h.state.pendingUpdateError = null;
   h.state.pendingInsertError = null;
+  h.state.recentLogs = [];
+  h.state.tags = [];
   vi.clearAllMocks();
 });
 
@@ -1222,5 +1246,125 @@ describe("wait_for_reply", () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe("new_message_received acts as a fallback", () => {
+  function keywordAutomation(keywords: string[]) {
+    return {
+      id: "kw1",
+      account_id: ACCOUNT,
+      user_id: "u1",
+      trigger_type: "keyword_match",
+      trigger_config: { keywords, match_type: "word" },
+      is_active: true,
+    };
+  }
+
+  it("stays quiet when an active keyword automation answers the message", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep(), keywordAutomation(["menu"])];
+    h.state.steps = [updateStep()];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: "Can I see the menu?" },
+    });
+
+    expect(h.state.logInserts).toHaveLength(0);
+    expect(h.state.updateCalls).toHaveLength(0);
+  });
+
+  it("runs when no keyword automation matches", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep(), keywordAutomation(["menu"])];
+    h.state.steps = [updateStep()];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: "Is there parking?" },
+    });
+
+    expect(h.state.logInserts).toHaveLength(1);
+  });
+
+  it("runs at most once per contact within the quiet window", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    h.state.recentLogs = [
+      { id: "old", automation_id: "a1", contact_id: "c1", created_at: new Date().toISOString() },
+    ];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: "Is there parking?" },
+    });
+
+    expect(h.state.logInserts).toHaveLength(0);
+  });
+
+  it("runs again once the last run is older than the quiet window", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    h.state.recentLogs = [
+      {
+        id: "old",
+        automation_id: "a1",
+        contact_id: "c1",
+        created_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+      },
+    ];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: "Is there parking?" },
+    });
+
+    expect(h.state.logInserts).toHaveLength(1);
+  });
+
+  it("does not change keyword_match dispatch", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [keywordAutomation(["menu"])];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "keyword_match",
+      contactId: "c1",
+      context: { message_text: "menu" },
+    });
+
+    expect(h.state.logInserts).toHaveLength(1);
+  });
+});
+
+describe("resolveTagOperand", () => {
+  const TAG_ID = "0f72a783-88d2-499a-8b82-200000000001";
+
+  it("passes a tag id straight through", async () => {
+    expect(await resolveTagOperand(supabaseAdmin(), ACCOUNT, TAG_ID)).toBe(TAG_ID);
+  });
+
+  it("resolves a tag name within the account, ignoring case and spaces", async () => {
+    h.state.tags = [
+      { id: TAG_ID, name: "Offer sent", account_id: ACCOUNT },
+      { id: "other", name: "Offer sent", account_id: "acct-2" },
+    ];
+    expect(await resolveTagOperand(supabaseAdmin(), ACCOUNT, "  offer SENT ")).toBe(TAG_ID);
+  });
+
+  it("returns null for an unknown name", async () => {
+    h.state.tags = [{ id: TAG_ID, name: "VIP", account_id: ACCOUNT }];
+    expect(await resolveTagOperand(supabaseAdmin(), ACCOUNT, "Offer sent")).toBeNull();
   });
 });
