@@ -2099,6 +2099,22 @@
         "template": "📋 Modelo"
       }
     },
+    "pushNotifications": {
+      "title": "Push notifications (phone & closed browser)",
+      "description": "Get an alert for every new customer message on this device, even when the CRM is closed. Works on iPhone when the CRM is opened from its Home Screen icon.",
+      "toggleLabel": "Push alerts on this device",
+      "toggleDesc": "Turn on separately on each phone or computer.",
+      "sendTest": "Send test push",
+      "enabledToast": "Push notifications are on for this device",
+      "deniedToast": "Notifications are blocked for this site",
+      "deniedHint": "On iPhone: Settings → Notifications → wacrm → Allow Notifications. On a computer: allow notifications in the site settings next to the address bar.",
+      "failedToast": "Couldn't update push notifications",
+      "testSent": "Test sent — it should arrive in a few seconds",
+      "testNone": "No device is subscribed yet. Turn the switch on first.",
+      "iosHint": "On iPhone, push only works from the Home Screen app: in Safari tap Share → Add to Home Screen, open the CRM from that icon, then come back here.",
+      "unsupported": "This browser doesn't support push notifications.",
+      "unconfigured": "Push isn't set up yet: add NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel, then redeploy."
+    },
     "apiKeys": {
       "title": "Chaves de API",
       "description": "As chaves autenticam a API REST pública (<apiCode>/api/v1</apiCode>) para que você crie suas próprias automações. Envie-as como <headerCode>Authorization: Bearer &lt;key&gt;</headerCode>.",

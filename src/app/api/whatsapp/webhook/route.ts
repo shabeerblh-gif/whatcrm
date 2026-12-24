@@ -32,6 +32,8 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import { notifyInboundMessagePush } from '@/lib/push/notify-inbound'
+import type { ContentType } from '@/types'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -796,6 +798,20 @@ async function processMessage(
   if (convError) {
     console.error('Error updating conversation:', convError)
   }
+
+  // Web Push to every device that turned on push alerts (Settings →
+  // Push notifications), so the team hears about the message even with
+  // the CRM closed or on an iPhone home-screen app. Sent before the
+  // automation / flow / AI fan-out so the alert isn't delayed by it.
+  // No-op when VAPID keys aren't configured; never throws.
+  await notifyInboundMessagePush(supabaseAdmin(), {
+    accountId,
+    conversationId: conversation.id,
+    messageId: message.id,
+    contentType: contentType as ContentType,
+    contentText,
+    contact: contactRecord,
+  })
 
   // A customer writing again re-opens the thread (issue #409). Kept as a
   // separate conditional statement rather than a `status` field on the

@@ -14,6 +14,9 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
+  // Per-device Web Push registrations; they cascade away with the old
+  // account and the device simply re-subscribes.
+  "push_subscriptions",
 ]);
 
 function accountScopedTables(): Set<string> {
