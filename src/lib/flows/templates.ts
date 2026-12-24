@@ -26,6 +26,7 @@ import type {
   KeywordTriggerConfig,
   SendButtonsNodeConfig,
   SendListNodeConfig,
+  SendMediaNodeConfig,
   SendMessageNodeConfig,
   StartNodeConfig,
 } from "./types";
@@ -36,6 +37,7 @@ export type FlowTemplateNodeType =
   | "send_message"
   | "send_buttons"
   | "send_list"
+  | "send_media"
   | "collect_input"
   | "condition"
   | "set_tag"
@@ -50,6 +52,7 @@ export interface FlowTemplateNode {
     | SendMessageNodeConfig
     | SendButtonsNodeConfig
     | SendListNodeConfig
+    | SendMediaNodeConfig
     | CollectInputNodeConfig
     | ConditionNodeConfig
     | HandoffNodeConfig
@@ -298,6 +301,137 @@ const LEAD_CAPTURE: FlowTemplate = {
 };
 
 // ============================================================
+// 4. Upyard booking bot — first-time guests: menu, booking
+//    details (name / guests / date & time), confirm, handoff
+// ============================================================
+const MENU_PDF_URL = "https://whatcrm-three.vercel.app/upyard-nye-menu.pdf";
+const BOOKING_VARS = {
+  name: "{{vars.name}}",
+  guests: "{{vars.guests}}",
+  datetime: "{{vars.datetime}}",
+};
+
+const UPYARD_BOOKING: FlowTemplate = {
+  slug: "upyard_booking",
+  name: t("upyard_booking.name"),
+  description: t("upyard_booking.description"),
+  icon: "UserPlus",
+  trigger_type: "first_inbound_message",
+  trigger_config: {},
+  entry_node_id: "start",
+  nodes: [
+    {
+      node_key: "start",
+      node_type: "start",
+      config: { next_node_key: "welcome" },
+    },
+    {
+      node_key: "welcome",
+      node_type: "send_buttons",
+      config: {
+        text: t("upyard_booking.welcome"),
+        footer_text: t("upyard_booking.welcomeFooter"),
+        buttons: [
+          { reply_id: "book", title: t("upyard_booking.bookButton"), next_node_key: "ask_name" },
+          { reply_id: "menu", title: t("upyard_booking.menuButton"), next_node_key: "menu_pdf" },
+          { reply_id: "manager", title: t("upyard_booking.managerButton"), next_node_key: "manager" },
+        ],
+      } as SendButtonsNodeConfig,
+    },
+    {
+      node_key: "ask_name",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("upyard_booking.askName"),
+        var_key: "name",
+        next_node_key: "ask_guests",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_guests",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("upyard_booking.askGuests", { name: BOOKING_VARS.name }),
+        var_key: "guests",
+        next_node_key: "ask_datetime",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_datetime",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("upyard_booking.askDatetime"),
+        var_key: "datetime",
+        next_node_key: "confirm",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "confirm",
+      node_type: "send_buttons",
+      config: {
+        text: t("upyard_booking.confirm", BOOKING_VARS),
+        buttons: [
+          { reply_id: "confirm", title: t("upyard_booking.confirmButton"), next_node_key: "thanks" },
+          { reply_id: "change", title: t("upyard_booking.changeButton"), next_node_key: "ask_name" },
+        ],
+      } as SendButtonsNodeConfig,
+    },
+    {
+      node_key: "thanks",
+      node_type: "send_message",
+      config: {
+        text: t("upyard_booking.thanks", { name: BOOKING_VARS.name }),
+        next_node_key: "booking_handoff",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "booking_handoff",
+      node_type: "handoff",
+      config: {
+        note: t("upyard_booking.bookingNote", BOOKING_VARS),
+      } as HandoffNodeConfig,
+    },
+    {
+      node_key: "menu_pdf",
+      node_type: "send_media",
+      config: {
+        media_type: "document",
+        media_url: MENU_PDF_URL,
+        filename: "Upyard Menu.pdf",
+        caption: t("upyard_booking.menuCaption"),
+        next_node_key: "after_menu",
+      } as SendMediaNodeConfig,
+    },
+    {
+      node_key: "after_menu",
+      node_type: "send_buttons",
+      config: {
+        text: t("upyard_booking.afterMenu"),
+        buttons: [
+          { reply_id: "book", title: t("upyard_booking.bookButton"), next_node_key: "ask_name" },
+          { reply_id: "manager", title: t("upyard_booking.managerButton"), next_node_key: "manager" },
+        ],
+      } as SendButtonsNodeConfig,
+    },
+    {
+      node_key: "manager",
+      node_type: "send_message",
+      config: {
+        text: t("upyard_booking.manager"),
+        next_node_key: "manager_handoff",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "manager_handoff",
+      node_type: "handoff",
+      config: {
+        note: t("upyard_booking.managerNote"),
+      } as HandoffNodeConfig,
+    },
+  ],
+};
+
+// ============================================================
 // Registry
 // ============================================================
 
@@ -305,6 +439,7 @@ const TEMPLATES: Record<string, FlowTemplate> = {
   welcome_menu: WELCOME_MENU,
   faq_bot: FAQ_BOT,
   lead_capture: LEAD_CAPTURE,
+  upyard_booking: UPYARD_BOOKING,
 };
 
 export function getFlowTemplate(slug: string): FlowTemplate | null {

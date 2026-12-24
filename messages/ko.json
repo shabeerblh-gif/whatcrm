@@ -2566,6 +2566,27 @@
       "askEmail": "감사합니다, {name}님! 업무용 이메일 주소를 알려주세요.",
       "askCompany": "거의 끝났습니다 — 회사 이름이 무엇인가요?",
       "handoffNote": "신규 리드 — 이름={name}, 이메일={email}, 회사={company}."
+    },
+    "upyard_booking": {
+      "name": "Upyard booking bot",
+      "description": "Welcome first-time guests, send the menu, collect booking details (name, guests, date & time), confirm and hand off to the manager.",
+      "welcome": "Welcome to Upyard Rooftop Lounge 🌇\nBurj Al Arab view rooftop in Al Barsha, behind Mall of the Emirates.\n\nHow can we help you?",
+      "welcomeFooter": "Tap a button below",
+      "bookButton": "Book a table",
+      "menuButton": "View menu",
+      "managerButton": "Talk to manager",
+      "askName": "Great! What's your name?",
+      "askGuests": "Thanks {name}! How many guests?",
+      "askDatetime": "Which date and time? (e.g. 31 Dec, 9 PM)",
+      "confirm": "Please confirm your booking 👇\n\nName: {name}\nGuests: {guests}\nDate & time: {datetime}",
+      "confirmButton": "Confirm",
+      "changeButton": "Change",
+      "thanks": "Thank you {name}! 🎉 Your booking request is received. Our manager will confirm shortly.\n\nUrgent? Call SHABEER HUSSEIN +971 55 604 4187",
+      "bookingNote": "New booking request — name={name}, guests={guests}, date/time={datetime}.",
+      "menuCaption": "Upyard Rooftop Lounge menu",
+      "afterMenu": "Would you like to book a table?",
+      "manager": "Please chat with our manager SHABEER HUSSEIN 👉 wa.me/971556044187 or call +971 55 604 4187",
+      "managerNote": "Guest asked to talk to the manager from the booking bot."
     }
   },
   "LibErrors": {
