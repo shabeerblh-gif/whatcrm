@@ -33,6 +33,7 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { notifyInboundMessagePush } from '@/lib/push/notify-inbound'
+import { notifyInboundMessageTelegram } from '@/lib/notify/telegram'
 import type { ContentType } from '@/types'
 
 // The `after()` callback in POST runs within this route's max duration.
@@ -804,14 +805,19 @@ async function processMessage(
   // the CRM closed or on an iPhone home-screen app. Sent before the
   // automation / flow / AI fan-out so the alert isn't delayed by it.
   // No-op when VAPID keys aren't configured; never throws.
-  await notifyInboundMessagePush(supabaseAdmin(), {
-    accountId,
+  // Telegram alert (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID) goes out in
+  // parallel with the push. Both are no-ops when unconfigured.
+  const alert = {
     conversationId: conversation.id,
     messageId: message.id,
     contentType: contentType as ContentType,
     contentText,
     contact: contactRecord,
-  })
+  }
+  await Promise.all([
+    notifyInboundMessagePush(supabaseAdmin(), { accountId, ...alert }),
+    notifyInboundMessageTelegram(alert),
+  ])
 
   // A customer writing again re-opens the thread (issue #409). Kept as a
   // separate conditional statement rather than a `status` field on the

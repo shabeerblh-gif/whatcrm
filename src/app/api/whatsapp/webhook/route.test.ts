@@ -267,6 +267,9 @@ vi.mock('@/lib/automations/engine', () => ({
 vi.mock('@/lib/flows/engine', () => ({
   dispatchInboundToFlows: h.dispatchInboundToFlows,
 }))
+vi.mock('@/lib/notify/telegram', () => ({
+  notifyInboundMessageTelegram: vi.fn(async () => {}),
+}))
 vi.mock('@/lib/push/notify-inbound', () => ({
   notifyInboundMessagePush: vi.fn(async () => {}),
 }))
